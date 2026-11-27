@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Fluxo de Caixa — ERP Financeiro</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.1/dist/apexcharts.min.js"></script>
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/erp.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let charts = [];
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const st = Fin.get();
+      const series = Query.cashFlowSeries(st.entries, st.accounts, 5, 3);
+      const now = Date.now();
+
+      const cols = [
+        { header: t('cashflow.period') },
+        { header: t('cashflow.inflow'), align: 'right' },
+        { header: t('cashflow.outflow'), align: 'right' },
+        { header: t('cashflow.net'), align: 'right' },
+        { header: t('cashflow.balance'), align: 'right' },
+      ];
+      const rows = series.map((p) => {
+        const net = p.inflow - p.outflow;
+        const future = new Date(p.month).getTime() > now;
+        const label = UI.fmtMonth(p.month) + (future ? ' <span class="ml-1 text-xs text-muted">(' + t('cashflow.projected') + ')</span>' : '');
+        const netCls = net >= 0 ? 'text-success-600' : 'text-error-600';
+        return [
+          '<span class="font-medium text-heading ' + (future ? 'opacity-70' : '') + '">' + label + '</span>',
+          '<span class="tabular-nums text-success-600 dark:text-success-500">' + UI.fmt(p.inflow) + '</span>',
+          '<span class="tabular-nums text-error-600 dark:text-error-500">' + UI.fmt(p.outflow) + '</span>',
+          '<span class="font-medium tabular-nums ' + netCls + '">' + Format.formatNet(net, UI.lang()) + '</span>',
+          '<span class="font-semibold tabular-nums text-heading">' + UI.fmt(p.balance) + '</span>',
+        ];
+      });
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({
+          title: t('cashflow.title'),
+          subtitle: t('cashflow.subtitle'),
+          crumbs: [{ label: t('appNav.dashboard'), href: 'app.html' }, { label: t('appNav.cashflow') }],
+        }) +
+        '<div class="surface-card mb-6 rounded-2xl border p-5 shadow-theme-sm"><h3 class="mb-4 text-base font-semibold text-heading">' + t('cashflow.projection') + '</h3><div id="chart-cashflow"></div></div>' +
+        '<div class="mb-2"><h3 class="text-base font-semibold text-heading">' + t('cashflow.byPeriod') + '</h3></div>' +
+        UI.dataTable({ columns: cols, rows });
+
+      renderCharts();
+    };
+
+    function renderCharts() {
+      if (typeof ApexCharts === 'undefined') return;
+      charts.forEach((c) => c.destroy());
+      charts = [];
+      const t = UI.t;
+      const th = UI.chartTheme();
+      const st = Fin.get();
+      const cf = Query.cashFlowSeries(st.entries, st.accounts, 5, 3);
+      const el = document.getElementById('chart-cashflow');
+      if (el) {
+        const c = new ApexCharts(el, Object.assign({}, th.common, {
+          chart: Object.assign({}, th.common.chart, { type: 'area', height: 340, stacked: false }),
+          series: [
+            { name: t('cashflow.inflow'), data: cf.map((d) => Math.round(d.inflow)) },
+            { name: t('cashflow.outflow'), data: cf.map((d) => Math.round(d.outflow)) },
+            { name: t('cashflow.balance'), data: cf.map((d) => Math.round(d.balance)) },
+          ],
+          colors: ['#12b76a', '#f04438', '#465fff'],
+          fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.02, shadeIntensity: 1, stops: [0, 90] } },
+          stroke: { curve: 'smooth', width: [2, 2, 3] },
+          xaxis: { categories: cf.map((d) => UI.fmtMonth(d.month)) },
+          yaxis: { labels: { formatter: (v) => UI.fmtCompact(v) } },
+          tooltip: Object.assign({}, th.common.tooltip, { y: { formatter: (v) => UI.fmt(v) } }),
+          legend: { position: 'top', horizontalAlign: 'right' },
+        }));
+        c.render();
+        charts.push(c);
+      }
+    }
+
+    window.onThemeChange = renderCharts;
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

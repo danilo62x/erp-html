@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Recursos — ERP Financeiro</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/erp.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const ITEMS = [
+        { icon: 'arrow-up-right', key: 'payable' },
+        { icon: 'arrow-down-left', key: 'receivable' },
+        { icon: 'trending-up', key: 'cashflow' },
+        { icon: 'clipboard-list', key: 'entries' },
+        { icon: 'receipt', key: 'invoices' },
+        { icon: 'pie-chart', key: 'dre' },
+        { icon: 'bank', key: 'reconcile' },
+        { icon: 'list-checks', key: 'chart' },
+        { icon: 'shield-check', key: 'security' },
+      ];
+      const cards = ITEMS.map((f) =>
+        '<div class="surface-card rounded-2xl border p-6 shadow-theme-sm"><span class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-500 dark:bg-brand-500/15">' + icon(f.icon, { size: 24 }) + '</span><h3 class="mt-5 text-lg font-semibold text-heading">' + t('features.items.' + f.key + '.title') + '</h3><p class="mt-2 text-sm text-muted">' + t('features.items.' + f.key + '.desc') + '</p></div>'
+      ).join('');
+      document.getElementById('er-main').innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"><div class="mx-auto max-w-2xl text-center"><h1 class="text-title-md font-bold text-heading">' + t('features.title') + '</h1><p class="mt-4 text-muted">' + t('features.subtitle') + '</p></div>' +
+        '<div class="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">' + cards + '</div></div>';
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

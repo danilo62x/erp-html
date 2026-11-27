@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Painel — ERP Financeiro</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.1/dist/apexcharts.min.js"></script>
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/erp.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script src="assets/js/entry-form.js"></script>
+  <script>
+    let charts = [];
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const st = Fin.get();
+      const m = Query.metrics(st.entries, st.accounts);
+      const byCat = Query.expensesByCategory(st.entries);
+      const due = Query.dueSoon(st.entries, 30).slice(0, 5);
+      const recent = Query.sortByDueDesc(st.entries).slice(0, 5);
+
+      const kpis =
+        '<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">' +
+        UI.kpiCard({ title: t('dashboard.totalBalance'), value: UI.fmt(m.totalBalance), icon: 'wallet', accent: 'brand', hint: t('dashboard.acrossAccounts', { n: st.accounts.length }) }) +
+        UI.kpiCard({ title: t('dashboard.receivable'), value: UI.fmt(m.receivableOpen), icon: 'arrow-down-left', accent: 'success', hint: t('dashboard.openReceivable') }) +
+        UI.kpiCard({ title: t('dashboard.payable'), value: UI.fmt(m.payableOpen), icon: 'arrow-up-right', accent: 'warning', hint: t('dashboard.openPayable') }) +
+        UI.kpiCard({ title: t('dashboard.overdue'), value: UI.fmt(m.overdue), icon: 'alert-triangle', accent: 'error', hint: t('dashboard.needsAttention') }) +
+        '</div>';
+
+      const resultColor = m.monthResult >= 0 ? 'text-success-600' : 'text-error-600';
+      const dueRows = due.length
+        ? '<div class="space-y-1">' + due.map((e) => UI.entryRow(e, Fin.partyById(e.partyId), { attrs: 'data-entry="' + e.id + '"' })).join('') + '</div>'
+        : UI.emptyState({ icon: 'check-circle', title: t('dashboard.allClear') });
+      const recentRows = recent.map((e) => UI.entryRow(e, Fin.partyById(e.partyId), { attrs: 'data-entry="' + e.id + '"' })).join('');
+      const catEmpty = byCat.length ? '<div id="chart-donut"></div>' : UI.emptyState({ icon: 'pie-chart', title: t('common.noResults') });
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({
+          title: t('dashboard.title'),
+          subtitle: t('dashboard.subtitle'),
+          action: '<button type="button" id="new-entry" class="focus-ring inline-flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + ' ' + t('entryForm.newTitle') + '</button>',
+        }) +
+        kpis +
+        '<div class="mt-6 grid gap-6 lg:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm lg:col-span-2"><div class="mb-4 flex items-center justify-between"><h3 class="text-base font-semibold text-heading">' + t('dashboard.cashflowTitle') + '</h3><span class="text-sm font-semibold ' + resultColor + '">' + t('dashboard.monthResult') + ': ' + UI.fmt(m.monthResult) + '</span></div><div id="chart-cashflow"></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm"><h3 class="mb-4 text-base font-semibold text-heading">' + t('dashboard.expensesByCategory') + '</h3>' + catEmpty + '</div>' +
+        '</div>' +
+        '<div class="mt-6 grid gap-6 lg:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm lg:col-span-2"><h3 class="mb-4 text-base font-semibold text-heading">' + t('dashboard.revenueVsExpense') + '</h3><div id="chart-revexp"></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm"><h3 class="mb-3 text-base font-semibold text-heading">' + t('dashboard.dueSoon') + '</h3>' + dueRows + '</div>' +
+        '</div>' +
+        '<div class="mt-6 surface-card rounded-2xl border p-5 shadow-theme-sm"><h3 class="mb-3 text-base font-semibold text-heading">' + t('dashboard.recentEntries') + '</h3><div class="grid gap-1 sm:grid-cols-2">' + recentRows + '</div></div>' +
+        EntryForm.modalHtml() + EntryForm.drawerHtml();
+
+      document.getElementById('new-entry').addEventListener('click', () => EntryForm.openCreate());
+      document.querySelectorAll('[data-entry]').forEach((b) =>
+        b.addEventListener('click', () => EntryForm.openDetail(b.getAttribute('data-entry')))
+      );
+      EntryForm.bind(window.renderPage);
+      renderCharts();
+    };
+
+    function renderCharts() {
+      if (typeof ApexCharts === 'undefined') return;
+      charts.forEach((c) => c.destroy());
+      charts = [];
+      const t = UI.t, lang = UI.lang();
+      const th = UI.chartTheme();
+      const st = Fin.get();
+      const cf = Query.cashFlowSeries(st.entries, st.accounts);
+      const rev = Query.revenueVsExpense(st.entries);
+      const byCat = Query.expensesByCategory(st.entries);
+
+      const cfEl = document.getElementById('chart-cashflow');
+      if (cfEl) {
+        const c = new ApexCharts(cfEl, Object.assign({}, th.common, {
+          chart: Object.assign({}, th.common.chart, { type: 'area', height: 300, stacked: false }),
+          series: [
+            { name: t('cashflow.inflow'), data: cf.map((d) => Math.round(d.inflow)) },
+            { name: t('cashflow.outflow'), data: cf.map((d) => Math.round(d.outflow)) },
+            { name: t('cashflow.balance'), data: cf.map((d) => Math.round(d.balance)) },
+          ],
+          colors: ['#12b76a', '#f04438', '#465fff'],
+          fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.02, shadeIntensity: 1, stops: [0, 90] } },
+          stroke: { curve: 'smooth', width: [2, 2, 3] },
+          xaxis: { categories: cf.map((d) => UI.fmtMonth(d.month)) },
+          yaxis: { labels: { formatter: (v) => UI.fmtCompact(v) } },
+          tooltip: Object.assign({}, th.common.tooltip, { y: { formatter: (v) => UI.fmt(v) } }),
+          legend: { position: 'top', horizontalAlign: 'right' },
+        }));
+        c.render();
+        charts.push(c);
+      }
+
+      const reEl = document.getElementById('chart-revexp');
+      if (reEl) {
+        const c = new ApexCharts(reEl, Object.assign({}, th.common, {
+          chart: Object.assign({}, th.common.chart, { type: 'bar', height: 300 }),
+          series: [
+            { name: t('entryType.receita'), data: rev.map((p) => Math.round(p.receita)) },
+            { name: t('entryType.despesa'), data: rev.map((p) => Math.round(p.despesa)) },
+          ],
+          colors: ['#12b76a', '#f04438'],
+          plotOptions: { bar: { columnWidth: '55%', borderRadius: 4 } },
+          xaxis: { categories: rev.map((p) => Format.formatMonthShort(p.month, lang)) },
+          yaxis: { labels: { formatter: (v) => UI.fmtCompact(v) } },
+          tooltip: Object.assign({}, th.common.tooltip, { y: { formatter: (v) => UI.fmt(v) } }),
+          legend: { position: 'top', horizontalAlign: 'right' },
+        }));
+        c.render();
+        charts.push(c);
+      }
+
+      const dEl = document.getElementById('chart-donut');
+      if (dEl && byCat.length) {
+        const c = new ApexCharts(dEl, Object.assign({}, th.common, {
+          chart: Object.assign({}, th.common.chart, { type: 'donut', height: 320 }),
+          series: byCat.map((s) => Math.round(s.amount)),
+          labels: byCat.map((s) => s.name),
+          colors: ['#465fff', '#f04438', '#f79009', '#12b76a', '#0ba5ec', '#7592ff', '#fdb022', '#9cb9ff'],
+          legend: { position: 'bottom' },
+          stroke: { width: 0 },
+          plotOptions: { pie: { donut: { size: '68%', labels: { show: true, total: { show: true, formatter: (w) => UI.fmt(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
+          tooltip: Object.assign({}, th.common.tooltip, { y: { formatter: (v) => UI.fmt(v) } }),
+        }));
+        c.render();
+        charts.push(c);
+      }
+    }
+
+    window.onThemeChange = renderCharts;
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

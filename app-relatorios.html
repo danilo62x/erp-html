@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Relatórios (DRE) — ERP Financeiro</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/erp.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const PERIODS = [0, 2, 5];
+    let period = 0;
+
+    function dreRow(label, value, type) {
+      const lang = UI.lang();
+      const isResult = type === 'subtotal' || type === 'total';
+      let color;
+      if (type === 'receita') color = 'text-success-600 dark:text-success-500';
+      else if (type === 'despesa') color = 'text-error-600 dark:text-error-500';
+      else color = value >= 0 ? 'text-heading' : 'text-error-600 dark:text-error-500';
+      let display;
+      if (type === 'despesa') display = '(' + UI.fmt(value) + ')';
+      else if (isResult) display = Format.formatNet(value, lang);
+      else display = UI.fmt(value);
+      const indent = type === 'despesa' || type === 'receita_sub' ? 'pl-4' : '';
+      const rowCls = type === 'total' ? 'border-t-2 border-themed text-base font-bold' : isResult ? 'border-t border-themed font-semibold' : '';
+      return '<div class="flex items-center justify-between py-2.5 ' + rowCls + '"><span class="' + indent + ' text-body">' + label + '</span><span class="tabular-nums ' + color + '">' + display + '</span></div>';
+    }
+
+    function withinPeriod(e) {
+      const d = new Date(e.dueDate);
+      const cutoff = new Date();
+      cutoff.setMonth(cutoff.getMonth() - period);
+      cutoff.setDate(1);
+      return d.getTime() >= cutoff.getTime();
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const st = Fin.get();
+      const dre = Query.dreSummary(st.entries, period);
+      const cc = Query.resultByCostCenter(st.entries.filter(withinPeriod));
+
+      const periodSelect =
+        '<select id="dre-period" class="focus-ring h-10 rounded-lg border border-themed bg-transparent px-3 text-sm text-body">' +
+        PERIODS.map((p) => '<option value="' + p + '" ' + (p === period ? 'selected' : '') + '>' + t('reports.periods.' + p) + '</option>').join('') +
+        '</select>';
+
+      const kpis =
+        '<div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">' +
+        UI.kpiCard({ title: t('reports.revenueLiquid'), value: UI.fmt(dre.receitaLiquida), icon: 'arrow-down-left', accent: 'success' }) +
+        UI.kpiCard({ title: t('reports.grossProfit'), value: UI.fmt(dre.lucroBruto), icon: 'trending-up', accent: 'brand' }) +
+        UI.kpiCard({ title: t('reports.netResult'), value: Format.formatNet(dre.resultadoLiquido, UI.lang()), icon: 'scale', accent: dre.resultadoLiquido >= 0 ? 'success' : 'error' }) +
+        UI.kpiCard({ title: t('reports.netMargin'), value: Format.formatPercent(dre.margemLiquida, UI.lang()), icon: 'percent', accent: 'info' }) +
+        '</div>';
+
+      const dreBody =
+        dreRow(t('reports.lines.receitaBruta'), dre.receitaBruta, 'receita') +
+        dreRow(t('reports.lines.deducoes'), dre.deducoes, 'despesa') +
+        dreRow(t('reports.lines.receitaLiquida'), dre.receitaLiquida, 'subtotal') +
+        dreRow(t('reports.lines.custos'), dre.custos, 'despesa') +
+        dreRow(t('reports.lines.lucroBruto'), dre.lucroBruto, 'subtotal') +
+        dreRow(t('reports.lines.despesasOperacionais'), dre.despesasOperacionais, 'despesa') +
+        dreRow(t('reports.lines.resultadoOperacional'), dre.resultadoOperacional, 'subtotal') +
+        dreRow(t('reports.lines.receitasFinanceiras'), dre.receitasFinanceiras, 'receita') +
+        dreRow(t('reports.lines.despesasFinanceiras'), dre.despesasFinanceiras, 'despesa') +
+        dreRow(t('reports.lines.resultadoLiquido'), dre.resultadoLiquido, 'total');
+
+      const dreCard =
+        '<div class="surface-card rounded-2xl border p-6 shadow-theme-sm lg:col-span-3"><h3 class="mb-2 text-base font-semibold text-heading">' + t('reports.dreTitle') + '</h3><p class="mb-4 text-xs text-muted">' + t('reports.competence') + '</p>' + dreBody + '</div>';
+
+      const ccRows = cc.map((row) => {
+        const netCls = row.net >= 0 ? 'text-success-600' : 'text-error-600';
+        return '<tr class="border-b border-themed last:border-0"><td class="px-5 py-3 text-body">' + t('costCenter.' + row.costCenter) + '</td><td class="px-5 py-3 text-right font-medium tabular-nums ' + netCls + '">' + Format.formatNet(row.net, UI.lang()) + '</td></tr>';
+      }).join('');
+      const ccCard =
+        '<div class="surface-card overflow-hidden rounded-2xl border shadow-theme-sm lg:col-span-2"><div class="border-b border-themed px-5 py-4"><h3 class="text-base font-semibold text-heading">' + t('reports.byCostCenter') + '</h3></div>' +
+        '<div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-themed text-muted"><th class="px-5 py-3 font-medium">' + t('entryForm.costCenter') + '</th><th class="px-5 py-3 text-right font-medium">' + t('cashflow.net') + '</th></tr></thead><tbody>' + ccRows + '</tbody></table></div></div>';
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({
+          title: t('reports.title'),
+          subtitle: t('reports.subtitle'),
+          crumbs: [{ label: t('appNav.dashboard'), href: 'app.html' }, { label: t('appNav.reports') }],
+          action: periodSelect,
+        }) +
+        kpis +
+        '<div class="grid gap-6 lg:grid-cols-5">' + dreCard + ccCard + '</div>';
+
+      document.getElementById('dre-period').addEventListener('change', (e) => {
+        period = Number(e.target.value);
+        window.renderPage();
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

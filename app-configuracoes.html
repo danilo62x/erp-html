@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Configurações — ERP Financeiro</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/erp.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let activeTab = 0;
+    const inputCls = 'h-11 w-full rounded-lg border border-themed bg-transparent px-3.5 text-sm text-body focus-ring';
+    const notifEnabled = { overdueAlert: true, dueSoonAlert: true, newInvoice: false, monthlyReport: true, reconcileReminder: false };
+
+    function profileTab() {
+      const t = UI.t, user = Auth.getUser() || {};
+      return '<form id="profile-form" class="max-w-lg space-y-4">' +
+        '<div><label class="mb-2 block text-sm font-medium text-heading">' + t('auth.name') + '</label><input name="name" value="' + (user.name || '') + '" class="' + inputCls + '"/></div>' +
+        '<div><label class="mb-2 block text-sm font-medium text-heading">' + t('auth.email') + '</label><input name="email" type="email" value="' + (user.email || '') + '" class="' + inputCls + '"/></div>' +
+        '<div><label class="mb-2 block text-sm font-medium text-heading">' + t('settings.role') + '</label><input value="' + (user.role || '') + '" disabled class="' + inputCls + ' opacity-60"/></div>' +
+        '<button type="submit" class="focus-ring rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-brand-600">' + t('common.save') + '</button></form>';
+    }
+
+    function companyTab() {
+      const t = UI.t, user = Auth.getUser() || {};
+      const st = Fin.get();
+      const accounts = st.accounts.map((a) =>
+        '<div class="surface-card flex items-center gap-3 rounded-xl border p-4"><span class="flex h-10 w-10 items-center justify-center rounded-xl text-white" style="background-color:' + a.color + '">' + UI.icon('bank', { size: 18 }) + '</span><div><p class="text-sm font-medium text-heading">' + a.name + '</p><p class="text-xs text-muted">' + a.bank + ' · ' + a.number + '</p></div></div>'
+      ).join('');
+      return '<div class="space-y-6"><div class="max-w-lg space-y-4">' +
+        '<div><label class="mb-2 block text-sm font-medium text-heading">' + t('settings.companyName') + '</label><input value="' + (user.company || '') + '" class="' + inputCls + '"/></div>' +
+        '<div><label class="mb-2 block text-sm font-medium text-heading">' + t('settings.cnpj') + '</label><input value="12.345.678/0001-90" class="' + inputCls + '"/></div></div>' +
+        '<div><h4 class="mb-3 text-sm font-semibold text-heading">' + t('settings.bankAccounts') + '</h4><div class="grid gap-3 sm:grid-cols-2">' + accounts + '</div></div></div>';
+    }
+
+    function chartTab() {
+      const t = UI.t;
+      const rows = Fin.get().categories.map((c) =>
+        '<tr class="border-b border-themed last:border-0"><td class="px-5 py-3 font-medium text-heading">' + c.name + '</td><td class="px-5 py-3">' + UI.badge(t('entryType.' + c.type), c.type === 'receita' ? 'success' : 'error') + '</td><td class="px-5 py-3 text-muted">' + t('category.' + c.group) + '</td></tr>'
+      ).join('');
+      return '<div class="surface-card overflow-hidden rounded-xl border"><table class="w-full text-left text-sm"><thead><tr class="border-b border-themed text-muted"><th class="px-5 py-3 font-medium">' + t('entryForm.category') + '</th><th class="px-5 py-3 font-medium">' + t('entryForm.type') + '</th><th class="px-5 py-3 font-medium">' + t('settings.group') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }
+
+    function notifTab() {
+      const t = UI.t;
+      const items = ['overdueAlert', 'dueSoonAlert', 'newInvoice', 'monthlyReport', 'reconcileReminder'];
+      return '<div class="max-w-xl space-y-2">' + items.map((key) =>
+        '<label class="surface-card flex cursor-pointer items-center justify-between rounded-xl border p-4"><div><p class="text-sm font-medium text-heading">' + t('settings.notif.' + key + '.title') + '</p><p class="text-xs text-muted">' + t('settings.notif.' + key + '.desc') + '</p></div>' +
+        '<input type="checkbox" data-notif="' + key + '" ' + (notifEnabled[key] ? 'checked' : '') + ' class="h-5 w-5 rounded border-themed accent-brand-500"/></label>'
+      ).join('') + '</div>';
+    }
+
+    function tabItems() {
+      const t = UI.t;
+      return [
+        { label: t('settings.tabs.profile'), icon: 'user', content: profileTab() },
+        { label: t('settings.tabs.company'), icon: 'building', content: companyTab() },
+        { label: t('settings.tabs.chart'), icon: 'list-checks', content: chartTab() },
+        { label: t('settings.tabs.notifications'), icon: 'bell', content: notifTab() },
+      ];
+    }
+
+    function wireTabContent() {
+      const pf = document.getElementById('profile-form');
+      if (pf) pf.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(pf);
+        Auth.updateProfile({ name: fd.get('name'), email: fd.get('email') });
+        UI.notify(UI.t('settings.saved'), 'success');
+      });
+      document.querySelectorAll('[data-notif]').forEach((el) =>
+        el.addEventListener('change', () => { notifEnabled[el.getAttribute('data-notif')] = el.checked; })
+      );
+    }
+
+    // Called by layout.js event delegation when a tab head is clicked.
+    window.onTabChange = function (index) {
+      activeTab = index;
+      window.renderPage();
+    };
+
+    window.renderPage = function () {
+      const t = UI.t;
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({
+          title: t('settings.title'),
+          subtitle: t('settings.subtitle'),
+          crumbs: [{ label: t('appNav.dashboard'), href: 'app.html' }, { label: t('appNav.settings') }],
+        }) +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm md:p-6">' + UI.tabs(tabItems(), activeTab) + '</div>';
+      wireTabContent();
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

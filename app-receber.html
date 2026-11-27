@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Contas a Receber — ERP Financeiro</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/erp.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script src="assets/js/entry-form.js"></script>
+  <script src="assets/js/ledger.js"></script>
+  <script>
+    window.renderPage = function () {
+      const t = UI.t;
+      const st = Fin.get();
+      const ar = Query.receivable(st.entries);
+      const total = ar.reduce((s, e) => s + e.amount, 0);
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({
+          title: t('receivable.title'),
+          subtitle: t('receivable.subtitle'),
+          crumbs: [{ label: t('appNav.dashboard'), href: 'app.html' }, { label: t('appNav.receivable') }],
+        }) +
+        '<div class="mb-6 grid gap-4 sm:grid-cols-3">' +
+        UI.kpiCard({ title: t('receivable.open'), value: UI.fmt(Query.openTotal(ar)), icon: 'arrow-down-left', accent: 'success' }) +
+        UI.kpiCard({ title: t('receivable.overdue'), value: UI.fmt(Query.overdueTotal(ar)), icon: 'alert-triangle', accent: 'error' }) +
+        UI.kpiCard({ title: t('receivable.total'), value: UI.fmt(total), icon: 'clipboard-list', accent: 'brand' }) +
+        '</div>' +
+        '<div id="ledger"></div>';
+
+      Ledger.render('ledger', 'receita');
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>
